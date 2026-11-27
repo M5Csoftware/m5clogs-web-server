@@ -1,0 +1,39 @@
+{
+  "name": "m5clogs-web-server",
+  "version": "1.0.0",
+  "description": "Backend API service for M5 Clogs.in - Korean Logistics & Bilateral Trade Gateway",
+  "main": "dist/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/M5Csoftware/m5clogs-web-server.git"
+  },
+  "keywords": [
+    "m5clogs",
+    "fastify",
+    "mongodb",
+    "logistics",
+    "korean-products",
+    "api"
+  ],
+  "author": "M5 Clogs Team",
+  "license": "ISC",
+  "dependencies": {
+    "@fastify/cors": "^11.0.0",
+    "@fastify/jwt": "^10.0.0",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.1",
+    "mongoose": "^8.10.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}
