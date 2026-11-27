@@ -2,6 +2,39 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Product } from '../models/Product';
 import { isDbConnected } from '../config/db';
 
+const MOCK_PRODUCTS = [
+  {
+    id: 'PRD-SKN-101',
+    sku: 'SKN-1004-AMP-100',
+    name: 'Madagascar Centella Asiatica Ampoule 100ml',
+    koreanName: '마다가스카르 센텔라 앰플 100ml',
+    brand: 'Skin1004',
+    category: 'skincare-beauty',
+    subCategory: 'Serums & Essences',
+    tradePrice: 780,
+    mrp: 1550,
+    stock: 420,
+    stockStatus: 'in_stock',
+    complianceStatus: 'CDSCO Form 43 Registered',
+    status: 'active',
+  },
+  {
+    id: 'PRD-FNB-201',
+    sku: 'SAM-BUL-CRB-130',
+    name: 'Buldak Carbonara Hot Chicken Flavor Ramen (130g × 5 pk)',
+    koreanName: '삼양 불닭볶음면 까르보 (130g × 5입)',
+    brand: 'Samyang',
+    category: 'food-beverages',
+    subCategory: 'Korean Instant Noodles',
+    tradePrice: 380,
+    mrp: 675,
+    stock: 820,
+    stockStatus: 'in_stock',
+    complianceStatus: 'FSSAI Green Dot (Veg)',
+    status: 'active',
+  },
+];
+
 export async function productRoutes(server: FastifyInstance) {
   const checkDb = (reply: FastifyReply): boolean => {
     if (!isDbConnected()) {
