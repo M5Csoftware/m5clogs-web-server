@@ -160,4 +160,21 @@ export async function leadRoutes(fastify: FastifyInstance) {
       reply.status(500).send({ success: false, error: error.message });
     }
   });
+
+  // DELETE /api/leads/:id - delete a lead
+  fastify.delete('/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+
+    if (!isDbConnected()) {
+      return reply.send({ success: true, message: 'Mock lead deleted' });
+    }
+
+    try {
+      const deleted = await Lead.findByIdAndDelete(id);
+      if (!deleted) return reply.status(404).send({ success: false, error: 'Lead not found' });
+      return reply.send({ success: true });
+    } catch (error: any) {
+      reply.status(500).send({ success: false, error: error.message });
+    }
+  });
 }
