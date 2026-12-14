@@ -1,8 +1,11 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
 import dotenv from 'dotenv';
 import { connectDB, closeDB } from './config/db';
 import { healthRoutes } from './routes/health.routes';
+import { submissionsRoutes } from './routes/submissions.routes';
+import { adminRoutes } from './routes/admin.routes';
 
 dotenv.config();
 
@@ -24,8 +27,14 @@ async function main() {
       credentials: true,
     });
 
+    await server.register(jwt, {
+      secret: process.env.JWT_SECRET || 'm5clogs_jwt_secret_key_2026_super_safe',
+    });
+
     await connectDB();
     await server.register(healthRoutes);
+    await server.register(submissionsRoutes);
+    await server.register(adminRoutes);
 
     await server.listen({ port: PORT, host: HOST });
     server.log.info(`Server running on http://${HOST}:${PORT}`);
