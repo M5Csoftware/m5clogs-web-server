@@ -11,9 +11,9 @@ async function ensureSeedData() {
     await SiteConfig.create({
       key: "default",
       siteUrl: "https://www.m5clogs.in",
-      whatsapp: "",
-      email: "",
-      phone: "",
+      whatsapp: "918796200588",
+      email: "korea@m5clogs.com",
+      phone: "+91 87962 00588",
       address: "",
       responseTime: "1 business day",
       directToConsumer: false,
@@ -76,9 +76,9 @@ async function getAdminPayload() {
   return {
     config: {
       siteUrl: cfgDoc?.siteUrl || "https://www.m5clogs.in",
-      whatsapp: cfgDoc?.whatsapp || "",
-      email: cfgDoc?.email || "",
-      phone: cfgDoc?.phone || "",
+      whatsapp: cfgDoc?.whatsapp || "918796200588",
+      email: cfgDoc?.email || "korea@m5clogs.com",
+      phone: cfgDoc?.phone || "+91 87962 00588",
       address: cfgDoc?.address || "",
       responseTime: cfgDoc?.responseTime || "1 business day",
       directToConsumer: Boolean(cfgDoc?.directToConsumer),
