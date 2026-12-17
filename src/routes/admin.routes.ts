@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isDbConnected } from "../config/db";
+import { Category, type ICategory } from "../models/Category";
 import { Product, type IProduct } from "../models/Product";
 import { SiteConfig, type ISiteConfig } from "../models/SiteConfig";
 import { Submission, type ISubmission } from "../models/Submission";
@@ -18,6 +20,30 @@ async function ensureSeedData() {
       responseTime: "1 business day",
       directToConsumer: false,
     });
+  }
+
+  const categoryCount = await Category.countDocuments();
+  if (categoryCount === 0) {
+    await Category.insertMany([
+      {
+        slug: "skincare-beauty",
+        name: "Korean Skincare & Beauty",
+        kr: "뷰티",
+        lead: "Cleansers, toners, serums, moisturisers, sunscreens, sheet masks and personal care from South Korea.",
+        intro:
+          "Korean skincare is known for layered routines, gentle textures and lightweight sun protection.",
+        enabled: true,
+      },
+      {
+        slug: "food-beverages",
+        name: "Korean Food & Beverages",
+        kr: "식품",
+        lead: "Ramyeon, snacks, sauces, seaweed, drinks and ready-to-eat meals from South Korea.",
+        intro:
+          "K-dramas, K-pop and food content have made Korean flavours familiar to Indian shoppers.",
+        enabled: true,
+      },
+    ]);
   }
 
   const productCount = await Product.countDocuments();
@@ -65,15 +91,23 @@ async function ensureSeedData() {
 
 async function getAdminPayload() {
   await ensureSeedData();
-  const [cfgDoc, productsDocs, submissionsDocs, subscribersDocs] =
+  const [cfgDoc, categoriesDocs, productsDocs, submissionsDocs, subscribersDocs] =
     await Promise.all([
       SiteConfig.findOne({ key: "default" }).lean<ISiteConfig | null>(),
+      Category.find().sort({ createdAt: 1 }).lean<ICategory[]>(),
       Product.find().sort({ createdAt: -1 }).lean<IProduct[]>(),
       Submission.find().sort({ createdAt: -1 }).lean<ISubmission[]>(),
       Subscriber.find().sort({ createdAt: -1 }).lean<ISubscriber[]>(),
     ]);
 
+  const cloudinaryConfigured = Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
+      process.env.CLOUDINARY_API_KEY?.trim() &&
+      process.env.CLOUDINARY_API_SECRET?.trim()
+  );
+
   return {
+    cloudinaryConfigured,
     config: {
       siteUrl: cfgDoc?.siteUrl || "https://www.m5clogs.in",
       whatsapp: cfgDoc?.whatsapp || "918796200588",
@@ -85,6 +119,17 @@ async function getAdminPayload() {
     },
     brands: [],
     posts: [],
+    categories: categoriesDocs.map((c) => ({
+      id: String(c._id),
+      slug: c.slug,
+      name: c.name,
+      kr: c.kr || undefined,
+      lead: c.lead || "",
+      intro: c.intro || "",
+      enabled: Boolean(c.enabled),
+      createdAt: new Date(c.createdAt).toISOString(),
+      updatedAt: new Date(c.updatedAt).toISOString(),
+    })),
     products: productsDocs.map((p) => ({
       id: String(p._id),
       name: p.name,
@@ -94,6 +139,7 @@ async function getAdminPayload() {
       brand: p.brand || undefined,
       sku: p.sku || undefined,
       moq: p.moq || undefined,
+      image: p.image || undefined,
       description: p.description || "",
       enabled: Boolean(p.enabled),
       createdAt: new Date(p.createdAt).toISOString(),
@@ -157,6 +203,107 @@ export async function adminRoutes(fastify: FastifyInstance) {
     return { ok: true, username, token };
   });
 
+  fastify.post(
+    "/api/admin/upload",
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+      const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+      const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+      const folder =
+        process.env.CLOUDINARY_UPLOAD_FOLDER?.trim() || "m5clogs-products";
+
+      if (!cloudName || !apiKey || !apiSecret) {
+        return reply.code(503).send({
+          configured: false,
+          error:
+            "Cloudinary is not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in m5clogs-web-server/.env.",
+        });
+      }
+
+      const body = (request.body || {}) as {
+        dataUri?: string;
+        folder?: string;
+      };
+      if (!body.dataUri || !body.dataUri.startsWith("data:image/")) {
+        return reply
+          .code(400)
+          .send({ error: "Valid image dataUri is required." });
+      }
+
+      const targetFolder = body.folder?.trim() || folder;
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signatureBase = `folder=${targetFolder}&timestamp=${timestamp}${apiSecret}`;
+      const signature = crypto
+        .createHash("sha1")
+        .update(signatureBase)
+        .digest("hex");
+
+      const form = new FormData();
+      form.append("file", body.dataUri);
+      form.append("api_key", apiKey);
+      form.append("timestamp", String(timestamp));
+      form.append("folder", targetFolder);
+      form.append("signature", signature);
+
+      const uploadRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+        { method: "POST", body: form }
+      );
+      const uploadJson = (await uploadRes.json()) as {
+        secure_url?: string;
+        public_id?: string;
+        error?: { message?: string };
+      };
+
+      if (!uploadRes.ok || !uploadJson.secure_url) {
+        return reply.code(uploadRes.status || 500).send({
+          error:
+            uploadJson.error?.message || "Cloudinary image upload failed.",
+        });
+      }
+
+      return {
+        ok: true,
+        url: uploadJson.secure_url,
+        publicId: uploadJson.public_id,
+      };
+    }
+  );
+
+  fastify.get("/api/catalog", async (_request, reply) => {
+    if (!isDbConnected()) {
+      return reply.code(503).send({ error: "Database is not connected." });
+    }
+    await ensureSeedData();
+    const [categories, products] = await Promise.all([
+      Category.find({ enabled: true }).sort({ createdAt: 1 }).lean<ICategory[]>(),
+      Product.find({ enabled: true }).sort({ createdAt: -1 }).lean<IProduct[]>(),
+    ]);
+    return {
+      categories: categories.map((c) => ({
+        id: String(c._id),
+        slug: c.slug,
+        name: c.name,
+        kr: c.kr || undefined,
+        lead: c.lead || "",
+        intro: c.intro || "",
+      })),
+      products: products.map((p) => ({
+        id: String(p._id),
+        name: p.name,
+        krName: p.krName || undefined,
+        category: p.category,
+        subcategory: p.subcategory,
+        brand: p.brand || undefined,
+        sku: p.sku || undefined,
+        moq: p.moq || undefined,
+        image: p.image || undefined,
+        description: p.description || "",
+      })),
+    };
+  });
+
   fastify.get(
     "/api/admin/data",
     { preHandler: [authenticate] },
@@ -199,13 +346,23 @@ export async function adminRoutes(fastify: FastifyInstance) {
           id?: string;
           name: string;
           krName?: string;
-          category: "skincare-beauty" | "food-beverages";
+          category: string;
           subcategory: string;
           brand?: string;
           sku?: string;
           moq?: string;
+          image?: string;
           description: string;
           enabled: boolean;
+        };
+        category?: {
+          id?: string;
+          slug?: string;
+          name: string;
+          kr?: string;
+          lead?: string;
+          intro?: string;
+          enabled?: boolean;
         };
       };
 
@@ -262,6 +419,37 @@ export async function adminRoutes(fastify: FastifyInstance) {
         case "delete_product": {
           if (!body.id) return reply.code(400).send({ error: "Missing id" });
           await Product.findByIdAndDelete(body.id);
+          break;
+        }
+        case "save_category": {
+          if (!body.category || !body.category.name) {
+            return reply.code(400).send({ error: "Invalid category" });
+          }
+          const { id, ...fields } = body.category;
+          const slug = (fields.slug || fields.name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
+          const payload = { ...fields, slug: slug || `cat-${Date.now()}` };
+          if (id && /^[a-f\d]{24}$/i.test(id)) {
+            await Category.findByIdAndUpdate(id, { $set: payload });
+          } else {
+            await Category.create(payload);
+          }
+          break;
+        }
+        case "toggle_category": {
+          if (!body.id) return reply.code(400).send({ error: "Missing id" });
+          const existing = await Category.findById(body.id);
+          if (existing) {
+            existing.enabled = !existing.enabled;
+            await existing.save();
+          }
+          break;
+        }
+        case "delete_category": {
+          if (!body.id) return reply.code(400).send({ error: "Missing id" });
+          await Category.findByIdAndDelete(body.id);
           break;
         }
         default:
