@@ -6,6 +6,7 @@ import { connectDB, closeDB } from './config/db';
 import { healthRoutes } from './routes/health.routes';
 import { submissionsRoutes } from './routes/submissions.routes';
 import { adminRoutes } from './routes/admin.routes';
+import { blogsRoutes } from './routes/blogs.routes';
 
 dotenv.config();
 
@@ -35,6 +36,7 @@ async function main() {
     await server.register(healthRoutes);
     await server.register(submissionsRoutes);
     await server.register(adminRoutes);
+    await server.register(blogsRoutes);
 
     await server.listen({ port: PORT, host: HOST });
     server.log.info(`Server running on http://${HOST}:${PORT}`);
