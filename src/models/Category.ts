@@ -6,6 +6,7 @@ export interface ICategory extends Document {
   kr?: string;
   lead?: string;
   intro?: string;
+  image?: string;
   enabled: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -24,6 +25,7 @@ const CategorySchema = new Schema<ICategory>(
     kr: { type: String, trim: true },
     lead: { type: String, trim: true, default: "" },
     intro: { type: String, trim: true, default: "" },
+    image: { type: String, trim: true },
     enabled: { type: Boolean, default: true },
   },
   { timestamps: true }

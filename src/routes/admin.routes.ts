@@ -2,10 +2,167 @@ import crypto from "crypto";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isDbConnected } from "../config/db";
 import { Category, type ICategory } from "../models/Category";
+import { Subcategory, type ISubcategory } from "../models/Subcategory";
 import { Product, type IProduct } from "../models/Product";
 import { SiteConfig, type ISiteConfig } from "../models/SiteConfig";
 import { Submission, type ISubmission } from "../models/Submission";
 import { Subscriber, type ISubscriber } from "../models/Subscriber";
+
+const DEFAULT_SUBCATEGORIES = [
+  {
+    slug: "cleansers",
+    name: "Face Cleansers",
+    kr: "클렌저",
+    category: "skincare-beauty",
+    art: "cleanser",
+    mockup: "/images/products/clean-it-zero-balm.png",
+    desc: "Foam, gel and oil cleansers, including the double-cleanse step K-beauty is known for.",
+    types: ["Foam cleansers", "Gel cleansers", "Cleansing oils", "Cleansing balms"],
+    enabled: true,
+  },
+  {
+    slug: "toners",
+    name: "Toners",
+    kr: "토너",
+    category: "skincare-beauty",
+    art: "toner",
+    mockup: "/images/products/dive-in-toner.png",
+    desc: "Hydrating and balancing toners that prep skin after cleansing.",
+    types: ["Hydrating toners", "Exfoliating toners", "Toner pads"],
+    enabled: true,
+  },
+  {
+    slug: "serums",
+    name: "Serums & Essences",
+    kr: "세럼",
+    category: "skincare-beauty",
+    art: "serum",
+    mockup: "/images/products/snail-96-essence.png",
+    desc: "Lightweight, targeted treatments, often the step shoppers come to Korean skincare for.",
+    types: ["Essences", "Serums", "Ampoules"],
+    enabled: true,
+  },
+  {
+    slug: "moisturisers",
+    name: "Moisturisers",
+    kr: "크림",
+    category: "skincare-beauty",
+    art: "cream",
+    mockup: "/images/products/zero-pore-cream.jpg",
+    desc: "Gel creams for humid weather and richer creams for dry seasons.",
+    types: ["Gel creams", "Barrier creams", "Sleeping masks"],
+    enabled: true,
+  },
+  {
+    slug: "sunscreens",
+    name: "Sunscreens",
+    kr: "선크림",
+    category: "skincare-beauty",
+    art: "sunscreen",
+    desc: "Lightweight sun creams, gels and sticks that sit comfortably in Indian weather.",
+    types: ["Sun creams", "Sun gels", "Sun sticks"],
+    enabled: true,
+  },
+  {
+    slug: "sheet-masks",
+    name: "Sheet Masks",
+    kr: "마스크",
+    category: "skincare-beauty",
+    art: "mask",
+    mockup: "/images/products/bio-collagen-mask.png",
+    desc: "Single-use masks that work well for gifting, trial packs and impulse buys.",
+    types: ["Sheet masks", "Wash-off masks", "Patches"],
+    enabled: true,
+  },
+  {
+    slug: "personal-care",
+    name: "Beauty & Personal Care",
+    kr: "쿠션",
+    category: "skincare-beauty",
+    art: "care",
+    mockup: "/images/products/pdrn-facial-mist.jpg",
+    desc: "Cushion compacts, facial mists, lip care, hair and body care.",
+    types: ["Cushion compacts", "Facial mists", "Lip care", "Hair care", "Body care"],
+    enabled: true,
+  },
+  {
+    slug: "instant-noodles",
+    name: "Korean Instant Noodles",
+    kr: "라면",
+    category: "food-beverages",
+    art: "noodles",
+    desc: "Ramyeon in packs and cups, from mild to famously spicy, including vegetarian options.",
+    types: ["Packet ramyeon", "Cup noodles", "Stir-fry noodles"],
+    enabled: true,
+  },
+  {
+    slug: "snacks",
+    name: "Korean Snacks",
+    kr: "과자",
+    category: "food-beverages",
+    art: "snacks",
+    desc: "Crisps, crackers, biscuits and sweets for modern retail and online stores.",
+    types: ["Crisps", "Biscuits", "Confectionery"],
+    enabled: true,
+  },
+  {
+    slug: "sauces",
+    name: "Sauces & Condiments",
+    kr: "고추장",
+    category: "food-beverages",
+    art: "sauce",
+    desc: "Gochujang, doenjang, soy-based and barbecue sauces for home cooks and restaurants.",
+    types: ["Gochujang", "Doenjang", "Marinades", "Dressings"],
+    enabled: true,
+  },
+  {
+    slug: "seaweed",
+    name: "Seaweed Products",
+    kr: "김",
+    category: "food-beverages",
+    art: "seaweed",
+    desc: "Roasted seaweed snacks and sheets for kimbap and sushi.",
+    types: ["Seaweed snacks", "Kimbap sheets"],
+    enabled: true,
+  },
+  {
+    slug: "beverages",
+    name: "Korean Beverages",
+    kr: "음료",
+    category: "food-beverages",
+    art: "drinks",
+    desc: "Flavoured milk, fruit drinks, teas and sparkling drinks.",
+    types: ["Flavoured milk", "Fruit drinks", "Teas", "Sparkling drinks"],
+    enabled: true,
+  },
+  {
+    slug: "ready-to-eat",
+    name: "Ready-to-Eat Products",
+    kr: "즉석밥",
+    category: "food-beverages",
+    art: "rte",
+    desc: "Microwave rice, tteokbokki kits and ready meals.",
+    types: ["Instant rice", "Tteokbokki", "Ready meals"],
+    enabled: true,
+  },
+  {
+    slug: "specialty",
+    name: "Korean Frozen & Specialty Food",
+    kr: "김치",
+    category: "food-beverages",
+    art: "specialty",
+    desc: "Frozen specialty foods, mandu dumplings, kimchi, rice cakes, teas and pantry staples for specialty stores.",
+    types: [
+      "Frozen specialty foods",
+      "Mandu & dumplings",
+      "Kimchi",
+      "Rice cakes",
+      "Teas",
+      "Pantry staples",
+    ],
+    enabled: true,
+  },
+];
 
 async function ensureSeedData() {
   const existingConfig = await SiteConfig.findOne({ key: "default" }).lean();
@@ -44,6 +201,28 @@ async function ensureSeedData() {
         enabled: true,
       },
     ]);
+  }
+
+  const subcategoryCount = await Subcategory.countDocuments();
+  if (subcategoryCount === 0) {
+    await Subcategory.insertMany(DEFAULT_SUBCATEGORIES);
+  } else {
+    // Backfill art/mockup on previously seeded docs without overwriting edits
+    for (const def of DEFAULT_SUBCATEGORIES) {
+      await Subcategory.updateOne(
+        {
+          category: def.category,
+          slug: def.slug,
+          $or: [{ art: { $exists: false } }, { art: "" }],
+        },
+        {
+          $set: {
+            art: def.art,
+            ...(def.mockup ? { mockup: def.mockup } : {}),
+          },
+        }
+      );
+    }
   }
 
   const productCount = await Product.countDocuments();
@@ -91,14 +270,21 @@ async function ensureSeedData() {
 
 async function getAdminPayload() {
   await ensureSeedData();
-  const [cfgDoc, categoriesDocs, productsDocs, submissionsDocs, subscribersDocs] =
-    await Promise.all([
-      SiteConfig.findOne({ key: "default" }).lean<ISiteConfig | null>(),
-      Category.find().sort({ createdAt: 1 }).lean<ICategory[]>(),
-      Product.find().sort({ createdAt: -1 }).lean<IProduct[]>(),
-      Submission.find().sort({ createdAt: -1 }).lean<ISubmission[]>(),
-      Subscriber.find().sort({ createdAt: -1 }).lean<ISubscriber[]>(),
-    ]);
+  const [
+    cfgDoc,
+    categoriesDocs,
+    subcategoriesDocs,
+    productsDocs,
+    submissionsDocs,
+    subscribersDocs,
+  ] = await Promise.all([
+    SiteConfig.findOne({ key: "default" }).lean<ISiteConfig | null>(),
+    Category.find().sort({ createdAt: 1 }).lean<ICategory[]>(),
+    Subcategory.find().sort({ createdAt: 1 }).lean<ISubcategory[]>(),
+    Product.find().sort({ createdAt: -1 }).lean<IProduct[]>(),
+    Submission.find().sort({ createdAt: -1 }).lean<ISubmission[]>(),
+    Subscriber.find().sort({ createdAt: -1 }).lean<ISubscriber[]>(),
+  ]);
 
   const cloudinaryConfigured = Boolean(
     process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
@@ -126,9 +312,24 @@ async function getAdminPayload() {
       kr: c.kr || undefined,
       lead: c.lead || "",
       intro: c.intro || "",
+      image: c.image || undefined,
       enabled: Boolean(c.enabled),
       createdAt: new Date(c.createdAt).toISOString(),
       updatedAt: new Date(c.updatedAt).toISOString(),
+    })),
+    subcategories: subcategoriesDocs.map((s) => ({
+      id: String(s._id),
+      slug: s.slug,
+      name: s.name,
+      kr: s.kr || undefined,
+      category: s.category,
+      art: s.art || "jar",
+      mockup: s.mockup || undefined,
+      desc: s.desc || "",
+      types: Array.isArray(s.types) ? s.types : [],
+      enabled: Boolean(s.enabled),
+      createdAt: new Date(s.createdAt).toISOString(),
+      updatedAt: new Date(s.updatedAt).toISOString(),
     })),
     products: productsDocs.map((p) => ({
       id: String(p._id),
@@ -276,8 +477,9 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return reply.code(503).send({ error: "Database is not connected." });
     }
     await ensureSeedData();
-    const [categories, products] = await Promise.all([
+    const [categories, subcategories, products] = await Promise.all([
       Category.find({ enabled: true }).sort({ createdAt: 1 }).lean<ICategory[]>(),
+      Subcategory.find({ enabled: true }).sort({ createdAt: 1 }).lean<ISubcategory[]>(),
       Product.find({ enabled: true }).sort({ createdAt: -1 }).lean<IProduct[]>(),
     ]);
     return {
@@ -288,6 +490,18 @@ export async function adminRoutes(fastify: FastifyInstance) {
         kr: c.kr || undefined,
         lead: c.lead || "",
         intro: c.intro || "",
+        image: c.image || undefined,
+      })),
+      subcategories: subcategories.map((s) => ({
+        id: String(s._id),
+        slug: s.slug,
+        name: s.name,
+        kr: s.kr || undefined,
+        category: s.category,
+        art: s.art || "jar",
+        mockup: s.mockup || undefined,
+        desc: s.desc || "",
+        types: Array.isArray(s.types) ? s.types : [],
       })),
       products: products.map((p) => ({
         id: String(p._id),
@@ -362,6 +576,19 @@ export async function adminRoutes(fastify: FastifyInstance) {
           kr?: string;
           lead?: string;
           intro?: string;
+          image?: string;
+          enabled?: boolean;
+        };
+        subcategory?: {
+          id?: string;
+          slug?: string;
+          name: string;
+          kr?: string;
+          category: string;
+          art?: string;
+          mockup?: string;
+          desc?: string;
+          types?: string[];
           enabled?: boolean;
         };
       };
@@ -450,6 +677,46 @@ export async function adminRoutes(fastify: FastifyInstance) {
         case "delete_category": {
           if (!body.id) return reply.code(400).send({ error: "Missing id" });
           await Category.findByIdAndDelete(body.id);
+          break;
+        }
+        case "save_subcategory": {
+          if (
+            !body.subcategory ||
+            !body.subcategory.name ||
+            !body.subcategory.category
+          ) {
+            return reply.code(400).send({ error: "Invalid subcategory" });
+          }
+          const { id, ...fields } = body.subcategory;
+          const slug = (fields.slug || fields.name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
+          const payload = {
+            ...fields,
+            category: fields.category.trim().toLowerCase(),
+            slug: slug || `sub-${Date.now()}`,
+            types: Array.isArray(fields.types) ? fields.types : [],
+          };
+          if (id && /^[a-f\d]{24}$/i.test(id)) {
+            await Subcategory.findByIdAndUpdate(id, { $set: payload });
+          } else {
+            await Subcategory.create(payload);
+          }
+          break;
+        }
+        case "toggle_subcategory": {
+          if (!body.id) return reply.code(400).send({ error: "Missing id" });
+          const existing = await Subcategory.findById(body.id);
+          if (existing) {
+            existing.enabled = !existing.enabled;
+            await existing.save();
+          }
+          break;
+        }
+        case "delete_subcategory": {
+          if (!body.id) return reply.code(400).send({ error: "Missing id" });
+          await Subcategory.findByIdAndDelete(body.id);
           break;
         }
         default:
