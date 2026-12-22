@@ -9,6 +9,7 @@ export interface ISiteConfig extends Document {
   address: string;
   responseTime: string;
   directToConsumer: boolean;
+  adminPasswordHash?: string;
 }
 
 const SiteConfigSchema = new Schema<ISiteConfig>(
@@ -21,6 +22,7 @@ const SiteConfigSchema = new Schema<ISiteConfig>(
     address: { type: String, default: "" },
     responseTime: { type: String, default: "1 business day" },
     directToConsumer: { type: Boolean, default: false },
+    adminPasswordHash: { type: String },
   },
   { timestamps: true }
 );

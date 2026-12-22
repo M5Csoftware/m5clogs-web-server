@@ -372,6 +372,25 @@ async function getAdminPayload() {
   };
 }
 
+function hashAdminPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyAdminPassword(password: string, storedHash?: string | null): boolean {
+  if (storedHash && storedHash.includes(":")) {
+    const [salt, keyHex] = storedHash.split(":");
+    if (!salt || !keyHex) return false;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const keyBuf = Buffer.from(keyHex, "hex");
+    if (derived.length !== keyBuf.length) return false;
+    return crypto.timingSafeEqual(derived, keyBuf);
+  }
+  const expectedPass = process.env.ADMIN_PASSWORD || "admin";
+  return password === expectedPass;
+}
+
 export async function adminRoutes(fastify: FastifyInstance) {
   const authenticate = async (request: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -389,9 +408,15 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const username = (body.username || "").trim();
     const password = body.password || "";
     const expectedUser = process.env.ADMIN_USER || "admin";
-    const expectedPass = process.env.ADMIN_PASSWORD || "admin";
 
-    if (username !== expectedUser || password !== expectedPass) {
+    const cfgDoc = isDbConnected()
+      ? await SiteConfig.findOne({ key: "default" }).lean<ISiteConfig | null>()
+      : null;
+
+    if (
+      username !== expectedUser ||
+      !verifyAdminPassword(password, cfgDoc?.adminPasswordHash)
+    ) {
       return reply
         .code(401)
         .send({ error: "Invalid username or password." });
@@ -403,6 +428,50 @@ export async function adminRoutes(fastify: FastifyInstance) {
     );
     return { ok: true, username, token };
   });
+
+  fastify.post(
+    "/api/admin/change-password",
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      if (!isDbConnected()) {
+        return reply
+          .code(503)
+          .send({ error: "Database is not connected." });
+      }
+      const body = (request.body || {}) as {
+        currentPassword?: string;
+        newPassword?: string;
+      };
+      const currentPassword = body.currentPassword || "";
+      const newPassword = body.newPassword || "";
+
+      if (!currentPassword) {
+        return reply
+          .code(400)
+          .send({ error: "Current password is required." });
+      }
+      if (newPassword.length < 6) {
+        return reply
+          .code(400)
+          .send({ error: "New password must be at least 6 characters." });
+      }
+
+      const cfgDoc = await SiteConfig.findOne({ key: "default" }).lean<ISiteConfig | null>();
+      if (!verifyAdminPassword(currentPassword, cfgDoc?.adminPasswordHash)) {
+        return reply
+          .code(400)
+          .send({ error: "Current password is incorrect." });
+      }
+
+      const nextHash = hashAdminPassword(newPassword);
+      await SiteConfig.findOneAndUpdate(
+        { key: "default" },
+        { $set: { adminPasswordHash: nextHash } },
+        { upsert: true }
+      );
+      return { ok: true };
+    }
+  );
 
   fastify.post(
     "/api/admin/upload",
